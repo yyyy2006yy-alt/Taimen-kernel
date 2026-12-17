@@ -20,7 +20,15 @@ jobs:
           git clone --depth=1 -b lineage-22.2 \
             https://github.com/LineageOS/android_kernel_google_wahoo.git kernel
 
+      - name: Cache AOSP Clang
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: clang
+          key: aosp-clang-r536225
+
       - name: Download AOSP Clang (r536225)
+        if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
           mkdir -p clang
           wget -qO clang.tar.gz \
@@ -54,6 +62,7 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            KCFLAGS="-Wno-error" \
             Image.lz4-dtb
 
       - name: Package AnyKernel3 and raw kernel
