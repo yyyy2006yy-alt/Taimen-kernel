@@ -1,0 +1,92 @@
+name: Build Wahoo Kernel (LineageOS 22.2 + KALLSYMS_ALL)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential curl flex git \
+            libssl-dev libelf-dev lz4 python3 wget zip cpio \
+            device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Clone LineageOS 22.2 wahoo kernel
+        run: |
+          git clone --depth=1 -b lineage-22.2 \
+            https://github.com/LineageOS/android_kernel_google_wahoo.git kernel
+
+      - name: Download AOSP Clang (r536225)
+        run: |
+          mkdir -p clang
+          wget -qO clang.tar.gz \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r536225.tar.gz
+          tar -xzf clang.tar.gz -C clang
+          rm -f clang.tar.gz
+
+      - name: Configure kernel with CONFIG_KALLSYMS_ALL
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          make O=out ARCH=arm64 wahoo_defconfig
+          ./scripts/config --file out/.config \
+            --enable CONFIG_KALLSYMS \
+            --enable CONFIG_KALLSYMS_ALL
+          make O=out ARCH=arm64 olddefconfig
+          grep -E "CONFIG_KALLSYMS(=|_ALL=)" out/.config
+
+      - name: Build Image.lz4-dtb
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          make -j$(nproc --all) O=out ARCH=arm64 \
+            CC=clang \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.lz4-dtb
+
+      - name: Package AnyKernel3 and raw kernel
+        run: |
+          mkdir -p output
+          cp kernel/out/arch/arm64/boot/Image.lz4-dtb output/
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
+          cp kernel/out/arch/arm64/boot/Image.lz4-dtb ak3/
+          cat << 'EOF' > ak3/anykernel.sh
+          properties() { '
+          kernel.string=LineageOS-22.2-wahoo-KALLSYMS
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=taimen
+          device.name2=walleye
+          supported.versions=15
+          '; }
+          block=boot;
+          is_slot_device=1;
+          ramdisk_compression=auto;
+          patch_vbmeta_flag=auto;
+          . tools/ak3-core.sh;
+          dump_boot;
+          write_boot;
+          EOF
+          cd ak3
+          zip -r9 ../output/wahoo-los22-kallsyms-AnyKernel3.zip * -x .git README.md '*placeholder'
+
+      - name: Upload Kernel Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wahoo-los22-kallsyms-kernel
+          path: output/
