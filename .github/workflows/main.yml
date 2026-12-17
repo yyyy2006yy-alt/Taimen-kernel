@@ -40,7 +40,7 @@ jobs:
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          make O=out ARCH=arm64 wahoo_defconfig
+          make O=out ARCH=arm64 lineageos_taimen_defconfig
           ./scripts/config --file out/.config \
             --enable CONFIG_KALLSYMS \
             --enable CONFIG_KALLSYMS_ALL
@@ -73,7 +73,7 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image.lz4-dtb ak3/
           cat << 'EOF' > ak3/anykernel.sh
           properties() { '
-          kernel.string=LineageOS-22.2-wahoo-KALLSYMS
+          kernel.string=LineageOS-22.2-taimen-KALLSYMS
           do.devicecheck=1
           do.modules=0
           do.systemless=1
@@ -99,3 +99,4 @@ jobs:
         with:
           name: wahoo-los22-kallsyms-kernel
           path: output/
+          
